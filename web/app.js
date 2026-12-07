@@ -357,9 +357,9 @@
     }
     host.appendChild(grid);
     host.appendChild(h('div', { class: 'legend' },
-      h('span', null, h('i', { style: 'background:var(--green-mid)' }), 'Milk'),
-      h('span', null, h('i', { style: 'background:var(--terra-soft)' }), 'No milk'),
-      h('span', null, h('i', { style: 'border:1.5px dashed #d6ccb4' }), 'Not logged'),
+      h('span', null, h('i', { style: 'background:var(--brand-mid)' }), 'Milk'),
+      h('span', null, h('i', { style: 'background:var(--pink-soft)' }), 'No milk'),
+      h('span', null, h('i', { style: 'border:1.5px dashed #bccadf' }), 'Not logged'),
       h('span', null, h('i', { class: 'dot' }), 'Logged by you')));
     host.appendChild(h('p', { class: 'hint-line', text: 'Tap a day to change it. Days you skip fill with your usual ' + trim(d.settings.defaultLiters) + ' L at midnight.' }));
   }
