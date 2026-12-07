@@ -1,0 +1,40 @@
+name: Milk reminder
+
+on:
+  schedule:
+    # GitHub often starts scheduled runs a few minutes late, so start at 21:50 IST and let
+    # the script wait until 22:00. The 22:30 run is a backup; it sends nothing if 22:00 worked,
+    # or if you already logged today yourself.
+    - cron: '20 16 * * *'   # 21:50 IST
+    - cron: '0 17 * * *'    # 22:30 IST
+  workflow_dispatch:
+    inputs:
+      test:
+        description: Send a test notification to every subscribed browser now
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: notify
+  cancel-in-progress: false
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save --no-package-lock --no-audit --no-fund web-push@3.6.7
+      - run: node scripts/send-push.mjs
+        env:
+          APP_KEY: ${{ secrets.APP_KEY }}
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+          TEST: ${{ inputs.test }}
+          FORCE: ${{ github.event_name == 'workflow_dispatch' }}
+          EARLIEST_IST: ${{ github.event_name == 'schedule' && '22:00' || '' }}

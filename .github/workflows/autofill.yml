@@ -1,0 +1,29 @@
+name: Midnight auto-fill
+
+on:
+  schedule:
+    # Any past day with no entry gets the default liters. GitHub can start scheduled runs late,
+    # so a second run follows an hour later; running twice is harmless.
+    - cron: '35 18 * * *'   # 00:05 IST
+    - cron: '35 19 * * *'   # 01:05 IST
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: autofill
+  cancel-in-progress: false
+
+jobs:
+  fill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/autofill.mjs
+        env:
+          APP_KEY: ${{ secrets.APP_KEY }}

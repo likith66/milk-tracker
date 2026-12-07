@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#14213d">
+  <title>Milk</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Figtree:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to the content</a>
+
+  <div class="shell">
+    <aside class="hero" aria-label="Today">
+      <div class="today" id="today" data-state="loading">
+        <div class="eyebrow" id="today-date">Today</div>
+        <svg class="glass" id="glass" viewBox="0 0 120 150" aria-hidden="true">
+          <defs>
+            <clipPath id="glass-clip"><path d="M18 12 H102 L92 134 Q91 142 83 142 H37 Q29 142 28 134 Z"/></clipPath>
+          </defs>
+          <path class="glass-body" d="M18 12 H102 L92 134 Q91 142 83 142 H37 Q29 142 28 134 Z"/>
+          <g clip-path="url(#glass-clip)">
+            <rect class="glass-milk" id="glass-milk" x="0" y="142" width="120" height="140"/>
+            <rect class="glass-top" id="glass-top" x="0" y="142" width="120" height="3"/>
+          </g>
+          <path class="glass-line" d="M18 12 H102 L92 134 Q91 142 83 142 H37 Q29 142 28 134 Z"/>
+        </svg>
+        <div class="big" id="today-main">Loading…</div>
+        <div class="today-sub" id="today-sub">Opening your sheet</div>
+        <div class="quick" role="group" aria-label="Log today's milk">
+          <button type="button" class="q primary" id="q-default" disabled>Default</button>
+          <button type="button" class="q" id="q-none" disabled>No milk</button>
+          <button type="button" class="q" id="q-other" disabled>More or less…</button>
+        </div>
+        <div class="month-line" id="month-line"></div>
+      </div>
+    </aside>
+
+    <main class="pane" id="main">
+      <header class="top">
+        <h1>Milk</h1>
+        <div class="actions">
+          <span id="status" role="status" aria-live="polite"></span>
+          <button type="button" class="btn notify" id="notify" hidden></button>
+          <button type="button" class="btn" id="open-settings">Settings</button>
+        </div>
+      </header>
+
+      <p class="banner" id="banner" hidden>Demo mode: your entries stay in this browser only. Add your Apps Script URL to config.js to use your sheet.</p>
+
+      <section class="due" id="due" aria-live="polite"></section>
+
+      <div class="tools">
+        <div class="tabs" role="group" aria-label="View">
+          <button type="button" data-tab="days" aria-pressed="true">Days</button>
+          <button type="button" data-tab="months" aria-pressed="false">Months</button>
+          <button type="button" data-tab="money" aria-pressed="false">Money</button>
+        </div>
+      </div>
+
+      <section id="view" aria-busy="true">
+        <div class="skeleton" aria-hidden="true">
+          <span class="sk sk-h"></span>
+          <span class="sk sk-line"></span><span class="sk sk-line"></span><span class="sk sk-line"></span><span class="sk sk-line"></span>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <dialog id="unlock" aria-labelledby="unlock-title">
+    <form method="dialog" id="unlock-form">
+      <h2 id="unlock-title">Enter your passphrase</h2>
+      <p class="hint">It stays in this browser. It is the APP_KEY you set in Apps Script.</p>
+      <label>Passphrase
+        <input name="key" type="password" autocomplete="current-password" required>
+      </label>
+      <p class="error" id="unlock-error" role="alert" hidden></p>
+      <div class="buttons"><span class="spacer"></span><button type="submit" class="btn primary">Unlock</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="setup" aria-labelledby="setup-title">
+    <form id="setup-form">
+      <h2 id="setup-title">Set up your milk tracker</h2>
+      <p class="hint">You only do this once. You can change the price later, with a date it starts from.</p>
+      <label>Price per liter (₹)
+        <input id="s-price" type="number" inputmode="decimal" min="0.01" step="0.01" required>
+      </label>
+      <label>Milk you usually take each day (liters)
+        <input id="s-default" type="number" inputmode="decimal" min="0.25" max="50" step="any" value="1" required>
+        <small>Days you do not log are filled with this at midnight.</small>
+      </label>
+      <label>Start tracking from
+        <input id="s-start" type="date" required>
+        <small>You can still add earlier days of this month by hand.</small>
+      </label>
+      <p class="error" id="s-error" role="alert" hidden></p>
+      <div class="buttons"><span class="spacer"></span><button type="submit" class="btn primary" id="s-save">Start tracking</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="entry" aria-labelledby="e-title">
+    <form id="entry-form">
+      <h2 id="e-title">Milk</h2>
+      <div class="stepper">
+        <button type="button" class="step" id="e-minus" aria-label="Half a liter less">−</button>
+        <label class="stepper-input"><span class="sr">Liters</span>
+          <input id="e-liters" type="number" inputmode="decimal" min="0" max="50" step="any" required>
+          <span class="unit" aria-hidden="true">L</span>
+        </label>
+        <button type="button" class="step" id="e-plus" aria-label="Half a liter more">+</button>
+      </div>
+      <div class="chips" id="e-chips" role="group" aria-label="Quick amounts"></div>
+      <button type="button" class="toggle" id="e-none" aria-pressed="false">No milk this day</button>
+      <p class="cost" id="e-cost"></p>
+      <p class="error" id="e-error" role="alert" hidden></p>
+      <div class="buttons">
+        <button type="button" class="btn" data-close>Cancel</button>
+        <span class="spacer"></span>
+        <button type="submit" class="btn primary" id="e-save">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="confirm" aria-labelledby="c-title">
+    <form method="dialog" id="confirm-form">
+      <h2 id="c-title">Are you sure?</h2>
+      <p class="hint" id="c-msg"></p>
+      <div class="buttons">
+        <button type="button" class="btn" id="c-cancel">Cancel</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn primary" id="c-ok">Yes, continue</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="price" aria-labelledby="pr-title">
+    <form id="price-form">
+      <h2 id="pr-title">Change the price</h2>
+      <p class="hint" id="pr-now"></p>
+      <label>New price per liter (₹)
+        <input id="pr-price" type="number" inputmode="decimal" min="0.01" step="0.01" required>
+      </label>
+      <label>Starts from
+        <select id="pr-when">
+          <option value="next">Next month</option>
+          <option value="this">This month (from the 1st)</option>
+          <option value="date">A specific date…</option>
+        </select>
+      </label>
+      <label id="pr-date-wrap" hidden>Date
+        <input id="pr-date" type="date">
+      </label>
+      <p class="hint" id="pr-effect"></p>
+      <p class="error" id="pr-error" role="alert" hidden></p>
+      <div class="buttons">
+        <button type="button" class="btn" data-close>Cancel</button>
+        <span class="spacer"></span>
+        <button type="submit" class="btn primary">Save price</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="payment" aria-labelledby="pm-title">
+    <form id="payment-form">
+      <h2 id="pm-title">Record a payment</h2>
+      <label>Payment is for
+        <select id="pm-month"></select>
+      </label>
+      <p class="hint" id="pm-hint"></p>
+      <label>Amount you paid (₹)
+        <input id="pm-amount" type="number" inputmode="decimal" min="0.01" step="0.01" required>
+      </label>
+      <label>Paid on
+        <input id="pm-date" type="date" required>
+      </label>
+      <label>Note <small>(optional)</small>
+        <input id="pm-note" type="text" maxlength="80" autocomplete="off">
+      </label>
+      <p class="error" id="pm-error" role="alert" hidden></p>
+      <div class="buttons">
+        <button type="button" class="btn danger" id="pm-delete" hidden>Delete</button>
+        <button type="button" class="btn" data-close>Cancel</button>
+        <span class="spacer"></span>
+        <button type="submit" class="btn primary">Save payment</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="settings" aria-labelledby="st-title">
+    <form id="settings-form">
+      <h2 id="st-title">Settings</h2>
+      <label>Usual milk each day (liters)
+        <input id="st-default" type="number" inputmode="decimal" min="0.25" max="50" step="any" required>
+        <small>Applies to days filled from now on. Days already filled keep their amount.</small>
+      </label>
+      <p class="error" id="st-error" role="alert" hidden></p>
+      <div class="buttons">
+        <button type="button" class="btn" data-close>Cancel</button>
+        <span class="spacer"></span>
+        <button type="submit" class="btn primary">Save</button>
+      </div>
+      <p class="forget"><button type="button" class="link" id="st-forget">Forget the passphrase on this browser</button></p>
+    </form>
+  </dialog>
+
+  <script src="config.js"></script>
+  <script src="calc.js"></script>
+  <script src="demo.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
