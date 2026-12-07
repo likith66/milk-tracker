@@ -2,78 +2,76 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex, nofollow">
-  <meta name="theme-color" content="#14213d">
+  <meta name="theme-color" content="#eaf3e2">
   <title>Milk</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon-192.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Figtree:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&display=swap">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <a class="skip" href="#main">Skip to the content</a>
+  <a class="skip" href="#page">Skip to the details</a>
+  <header class="hero" aria-label="Today">
+    <p class="banner" id="banner" hidden>Demo mode: your entries stay in this browser only. Add your Apps Script URL to config.js to use your sheet.</p>
+    <div class="bar">
+      <h1>Milk</h1>
+      <div class="actions">
+        <span id="status" role="status" aria-live="polite"></span>
+        <button type="button" class="btn small notify" id="notify" hidden></button>
+        <button type="button" class="btn small" id="open-settings">Settings</button>
+      </div>
+    </div>
 
-  <div class="shell">
-    <aside class="hero" aria-label="Today">
-      <div class="today" id="today" data-state="loading">
-        <div class="eyebrow" id="today-date">Today</div>
-        <svg class="glass" id="glass" viewBox="0 0 120 150" aria-hidden="true">
-          <defs>
-            <clipPath id="glass-clip"><path d="M18 12 H102 L92 134 Q91 142 83 142 H37 Q29 142 28 134 Z"/></clipPath>
-          </defs>
-          <path class="glass-body" d="M18 12 H102 L92 134 Q91 142 83 142 H37 Q29 142 28 134 Z"/>
-          <g clip-path="url(#glass-clip)">
-            <rect class="glass-milk" id="glass-milk" x="0" y="142" width="120" height="140"/>
-            <rect class="glass-top" id="glass-top" x="0" y="142" width="120" height="3"/>
+    <div class="today" id="today" data-state="loading">
+      <div class="eyebrow" id="today-date">Today</div>
+      <svg class="glass" id="glass" viewBox="0 0 120 150" aria-hidden="true">
+        <defs>
+          <clipPath id="glass-clip"><path d="M18 12 H102 L92 134 Q91 142 83 142 H37 Q29 142 28 134 Z"/></clipPath>
+        </defs>
+        <path class="glass-body" d="M18 12 H102 L92 134 Q91 142 83 142 H37 Q29 142 28 134 Z"/>
+        <g clip-path="url(#glass-clip)">
+          <g class="glass-fill" id="glass-fill">
+            <rect class="glass-milk" x="0" y="26" width="120" height="150"/>
+            <rect class="glass-top" x="0" y="26" width="120" height="4"/>
           </g>
-          <path class="glass-line" d="M18 12 H102 L92 134 Q91 142 83 142 H37 Q29 142 28 134 Z"/>
-        </svg>
-        <div class="big" id="today-main">Loading…</div>
-        <div class="today-sub" id="today-sub">Opening your sheet</div>
-        <div class="quick" role="group" aria-label="Log today's milk">
-          <button type="button" class="q primary" id="q-default" disabled>Default</button>
-          <button type="button" class="q" id="q-none" disabled>No milk</button>
-          <button type="button" class="q" id="q-other" disabled>More or less…</button>
-        </div>
-        <div class="month-line" id="month-line"></div>
+        </g>
+        <path class="glass-line" d="M18 12 H102 L92 134 Q91 142 83 142 H37 Q29 142 28 134 Z"/>
+      </svg>
+      <div class="big" id="today-main">Loading…</div>
+      <div class="today-sub" id="today-sub">Opening your sheet</div>
+      <div class="quick" role="group" aria-label="Log today's milk">
+        <button type="button" class="q primary" id="q-default" disabled>Default</button>
+        <button type="button" class="q" id="q-none" disabled>No milk</button>
+        <button type="button" class="q" id="q-other" disabled>More or less…</button>
       </div>
-    </aside>
+      <div class="month-line" id="month-line"></div>
+    </div>
 
-    <main class="pane" id="main">
-      <header class="top">
-        <h1>Milk</h1>
-        <div class="actions">
-          <span id="status" role="status" aria-live="polite"></span>
-          <button type="button" class="btn notify" id="notify" hidden></button>
-          <button type="button" class="btn" id="open-settings">Settings</button>
-        </div>
-      </header>
+    <a class="cue" href="#page">Bill and history <span aria-hidden="true">↓</span></a>
+  </header>
 
-      <p class="banner" id="banner" hidden>Demo mode: your entries stay in this browser only. Add your Apps Script URL to config.js to use your sheet.</p>
-
-      <section class="due" id="due" aria-live="polite"></section>
-
-      <div class="tools">
-        <div class="tabs" role="group" aria-label="View">
-          <button type="button" data-tab="days" aria-pressed="true">Days</button>
-          <button type="button" data-tab="months" aria-pressed="false">Months</button>
-          <button type="button" data-tab="money" aria-pressed="false">Money</button>
-        </div>
+  <main class="page" id="page">
+    <section class="due" id="due" aria-live="polite"></section>
+    <section id="view" aria-busy="true">
+      <div class="skeleton" aria-hidden="true">
+        <span class="sk sk-h"></span>
+        <span class="sk sk-line"></span><span class="sk sk-line"></span><span class="sk sk-line"></span><span class="sk sk-line"></span>
       </div>
+    </section>
+  </main>
 
-      <section id="view" aria-busy="true">
-        <div class="skeleton" aria-hidden="true">
-          <span class="sk sk-h"></span>
-          <span class="sk sk-line"></span><span class="sk sk-line"></span><span class="sk sk-line"></span><span class="sk sk-line"></span>
-        </div>
-      </section>
-    </main>
-  </div>
+  <nav class="tabbar" role="group" aria-label="View">
+    <button type="button" data-tab="calendar" aria-pressed="true">Calendar</button>
+    <button type="button" data-tab="days" aria-pressed="false">Days</button>
+    <button type="button" data-tab="months" aria-pressed="false">Months</button>
+    <button type="button" data-tab="money" aria-pressed="false">Money</button>
+  </nav>
 
-  <dialog id="unlock" aria-labelledby="unlock-title">
+  <dialog id="unlock" aria-labelledby="unlock-title" tabindex="-1" autofocus>
     <form method="dialog" id="unlock-form">
       <h2 id="unlock-title">Enter your passphrase</h2>
       <p class="hint">It stays in this browser. It is the APP_KEY you set in Apps Script.</p>
@@ -85,7 +83,7 @@
     </form>
   </dialog>
 
-  <dialog id="setup" aria-labelledby="setup-title">
+  <dialog id="setup" aria-labelledby="setup-title" tabindex="-1" autofocus>
     <form id="setup-form">
       <h2 id="setup-title">Set up your milk tracker</h2>
       <p class="hint">You only do this once. You can change the price later, with a date it starts from.</p>
@@ -105,7 +103,7 @@
     </form>
   </dialog>
 
-  <dialog id="entry" aria-labelledby="e-title">
+  <dialog id="entry" aria-labelledby="e-title" tabindex="-1" autofocus>
     <form id="entry-form">
       <h2 id="e-title">Milk</h2>
       <div class="stepper">
@@ -128,7 +126,7 @@
     </form>
   </dialog>
 
-  <dialog id="confirm" aria-labelledby="c-title">
+  <dialog id="confirm" aria-labelledby="c-title" tabindex="-1" autofocus>
     <form method="dialog" id="confirm-form">
       <h2 id="c-title">Are you sure?</h2>
       <p class="hint" id="c-msg"></p>
@@ -140,7 +138,7 @@
     </form>
   </dialog>
 
-  <dialog id="price" aria-labelledby="pr-title">
+  <dialog id="price" aria-labelledby="pr-title" tabindex="-1" autofocus>
     <form id="price-form">
       <h2 id="pr-title">Change the price</h2>
       <p class="hint" id="pr-now"></p>
@@ -167,7 +165,7 @@
     </form>
   </dialog>
 
-  <dialog id="payment" aria-labelledby="pm-title">
+  <dialog id="payment" aria-labelledby="pm-title" tabindex="-1" autofocus>
     <form id="payment-form">
       <h2 id="pm-title">Record a payment</h2>
       <label>Payment is for
@@ -193,7 +191,7 @@
     </form>
   </dialog>
 
-  <dialog id="settings" aria-labelledby="st-title">
+  <dialog id="settings" aria-labelledby="st-title" tabindex="-1" autofocus>
     <form id="settings-form">
       <h2 id="st-title">Settings</h2>
       <label>Usual milk each day (liters)

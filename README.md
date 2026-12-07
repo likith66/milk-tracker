@@ -13,6 +13,8 @@ No server and no LLM. The notification text is hardcoded in `apps-script/Code.gs
 ## How it behaves
 
 - **One tap a day.** The page opens on today with three buttons: **Took my usual 1 L**, **No milk** and **More or less…** (a +/− stepper, quick amounts, or a typed number). No milk is a button, so you never type a 0.
+- **Fast saves.** Tapping Save closes the pop-up at once and updates the day on screen. The sheet is updated in the background, in the order you made the changes. If a save fails, the day goes back to what it was and a message says so.
+- **Views.** A month **Calendar** (tap any day to change it), a **Days** list, a **Months** summary and **Money** (price and payments). The first screen is always today, full height; scroll or tap a tab for the rest. While the sheet loads, the glass on the first screen fills and empties.
 - **Auto-fill.** Any day you did not log is filled with your usual amount just after midnight. So you only act on days that differ. The page also fills missed days whenever it opens, in case a scheduled job runs late.
 - **Price.** Asked once, on first run. Later, **Money > Change price** takes a new price that starts next month, this month, or on a date you pick. Each day is charged at the price in force that day, so a mid-month change is exact.
 - **What you owe.** The top card shows the bill for last month, including anything left over or paid ahead from before. Record each payment against the month it is for; the difference carries into the next bill. From the 5th, the page nudges you to record last month's payment, and on the 5th and 6th the 10 pm reminder mentions it too if it is still missing.

@@ -8,8 +8,10 @@
   var PUSH_STORE = 'milk-tracker:push-endpoint';
   var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   var DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  var GLASS_EMPTY = 125; // how far the milk sinks (in glass units) when the glass is empty
 
-  var state = { key: '', data: null, byDate: {}, summary: { months: [], byMonth: {} }, tab: 'days', month: '', loadedAt: 0, busy: false };
+  var state = { key: '', data: null, byDate: {}, summary: { months: [], byMonth: {} }, tab: 'calendar', month: '', loadedAt: 0, pending: 0, tokens: {} };
+  var queue = Promise.resolve();
 
   /* ---------- helpers ---------- */
   function $(id) { return document.getElementById(id); }
@@ -42,6 +44,7 @@
 
   function trim(n) { return String(Math.round(n * 100) / 100); }
   function fmtL(n) { return n === 0 ? 'No milk' : trim(n) + ' L'; }
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
 
   function inr(n) {
     var neg = n < 0, a = Math.abs(n);
@@ -73,7 +76,12 @@
     el.textContent = msg || '';
   }
 
-  function openDialog(dlg) { if (!dlg.open) dlg.showModal(); }
+  // Dialogs never focus a field by themselves, so a phone's keyboard stays closed until you tap one.
+  function openDialog(dlg) {
+    if (!dlg.open) dlg.showModal();
+    var a = document.activeElement;
+    if (a && dlg.contains(a) && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) { a.blur(); dlg.focus(); }
+  }
 
   /* ---------- data layer ---------- */
   async function call(action, data) {
@@ -124,37 +132,55 @@
     });
   }
 
-  // Runs a write: one at a time, with a status message. Returns the server's answer, or null after an error.
-  async function write(action, data) {
-    if (state.busy) return null;
-    state.busy = true;
+  // Writes go to the sheet one at a time, in the order you made them, so two quick taps never cross.
+  function enqueue(fn) {
+    state.pending++;
     say('Saving…');
+    var p = queue.then(fn);
+    queue = p.catch(function () { /* the caller handles the error */ });
+    return p.then(function (r) { state.pending--; if (!state.pending) say('Saved'); return r; },
+      function (e) { state.pending--; throw e; });
+  }
+
+  // A write from a dialog: the button shows "Saving…" until the sheet answers.
+  async function write(action, data, btn) {
+    var label = btn && btn.textContent;
+    if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
     try {
-      var json = await withAuth(function () { return call(action, data); });
-      say('Saved');
-      return json;
+      return await enqueue(function () { return withAuth(function () { return call(action, data); }); });
     } catch (e) {
       say(e.message || 'Could not save.', true);
-      e.shown = true;
       throw e;
     } finally {
-      state.busy = false;
+      if (btn) { btn.disabled = false; btn.textContent = label; }
     }
   }
 
   async function refresh(quiet) {
+    if (!quiet) { $('today').setAttribute('data-state', 'loading'); }
     var slow = setTimeout(function () { say('Still working. The sheet can take a few seconds to wake up.'); }, 5000);
     try {
       var json = await withAuth(function () { return call('state'); });
       applyState(json);
       if (!quiet) say('');
     } catch (e) {
+      if (!state.data) showLoadError(e.message);
       say(e.message || 'Could not load your data.', true);
     }
     clearTimeout(slow);
     $('view').removeAttribute('aria-busy');
     document.body.classList.add('loaded');
     setTimeout(function () { document.body.classList.remove('loaded'); }, 600);
+  }
+
+  function showLoadError(msg) {
+    $('today').setAttribute('data-state', 'error');
+    $('today-main').textContent = 'Could not load';
+    $('today-sub').textContent = msg || 'Check your connection and try again.';
+    var qd = $('q-default');
+    qd.textContent = 'Try again';
+    qd.disabled = false;
+    qd.setAttribute('aria-pressed', 'false');
   }
 
   function applyState(json) {
@@ -171,6 +197,10 @@
     list.push(entry);
     list.sort(function (a, b) { return a.date < b.date ? -1 : 1; });
     state.data.entries = list;
+  }
+
+  function removeEntry(date) {
+    state.data.entries = state.data.entries.filter(function (e) { return e.date !== date; });
   }
 
   /* ---------- render ---------- */
@@ -192,10 +222,7 @@
   function setGlass(liters, pending) {
     // Two liters or more fills the glass; the level is only a picture, not a measurement.
     var level = Math.max(0, Math.min(liters / 2, 1));
-    var y = 142 - level * 118;
-    var milk = $('glass-milk'), top = $('glass-top');
-    milk.setAttribute('y', level === 0 ? 150 : y);
-    top.setAttribute('y', level === 0 ? 150 : y);
+    $('glass-fill').style.transform = 'translateY(' + Math.round(GLASS_EMPTY * (1 - level)) + 'px)';
     $('today').setAttribute('data-state', pending ? 'pending' : 'logged');
   }
 
@@ -238,9 +265,10 @@
 
     if (!s.months.length) {
       host.appendChild(h('div', { class: 'due-card' },
-        h('div', { class: 'eyebrow', style: 'color:var(--ink-2)', text: 'What you owe' }),
+        h('div', { class: 'eyebrow', text: 'What you owe' }),
         h('div', { class: 'amount', text: inr(0) }),
         h('div', { class: 'lines' }, h('div', { text: 'Nothing is logged yet. Your first bill comes after the month ends.' }))));
+      host.appendChild(h('div', { style: 'height:1.5rem' }));
       return;
     }
 
@@ -253,13 +281,13 @@
 
     var card = h('div', { class: 'due-card' });
     if (!P) {
-      card.appendChild(h('div', { class: 'eyebrow', style: 'color:var(--ink-2)', text: monthName(cur) + ' so far' }));
+      card.appendChild(h('div', { class: 'eyebrow', text: monthName(cur) + ' so far' }));
       card.appendChild(h('div', { class: 'amount', text: inr(U ? U.cost : 0) }));
       card.appendChild(h('div', { class: 'lines' },
         h('div', { text: (U ? trim(U.liters) : '0') + ' L so far. This is your first month, so the bill is due early next month.' })));
     } else {
       var bal = P.balance;
-      card.appendChild(h('div', { class: 'eyebrow', style: 'color:var(--ink-2)', text: 'To pay for ' + monthOnly(prev) }));
+      card.appendChild(h('div', { class: 'eyebrow', text: 'To pay for ' + monthOnly(prev) }));
       card.appendChild(h('div', { class: 'amount' + (bal <= 0 ? ' ok' : ''), text: bal > 0 ? inr(bal) : 'All settled' }));
       var lines = h('div', { class: 'lines' });
       if (P.carryIn !== 0) lines.appendChild(h('div', null, h('span', { text: P.carryIn > 0 ? 'Left over from earlier' : 'Paid ahead earlier' }), h('b', { text: inr(Math.abs(P.carryIn)) })));
@@ -271,19 +299,21 @@
     card.appendChild(h('div', { class: 'actions-row' },
       h('button', { type: 'button', class: 'btn small primary', text: 'Record payment', onclick: function () { openPayment(null, P ? prev : cur); } })));
     host.appendChild(card);
+    host.appendChild(h('div', { style: 'height:1.5rem' }));
   }
 
   function renderView() {
     var host = $('view');
     host.textContent = '';
     if (!state.data || !state.data.settings.configured) return;
-    if (state.tab === 'days') renderDays(host);
+    if (state.tab === 'calendar') renderCalendar(host);
+    else if (state.tab === 'days') renderDays(host);
     else if (state.tab === 'months') renderMonths(host);
     else renderMoney(host);
   }
 
-  function renderDays(host) {
-    var d = state.data, t = d.today, cur = C.monthOf(t), ym = state.month;
+  function monthNav(host, ym) {
+    var cur = C.monthOf(state.data.today);
     var first = state.summary.months.length ? state.summary.months[0].month : cur;
     host.appendChild(h('div', { class: 'month-nav' },
       h('button', { type: 'button', class: 'nav-btn', 'aria-label': 'Previous month', text: '‹', disabled: ym <= first ? 'disabled' : null,
@@ -291,19 +321,61 @@
       h('h2', { text: monthName(ym) }),
       h('button', { type: 'button', class: 'nav-btn', 'aria-label': 'Next month', text: '›', disabled: ym >= cur ? 'disabled' : null,
         onclick: function () { state.month = C.addMonths(ym, 1); renderView(); } })));
+  }
+
+  function tiles(host, ym) {
     var m = state.summary.byMonth[ym];
-    host.appendChild(h('p', { class: 'stats' },
-      h('span', null, h('b', { text: m ? trim(m.liters) + ' L' : '0 L' }), ' milk'),
-      h('span', null, h('b', { text: inr(m ? m.cost : 0) }), ' amount'),
-      m && m.noMilkDays ? h('span', null, h('b', { text: String(m.noMilkDays) }), m.noMilkDays === 1 ? ' day without' : ' days without') : null));
+    function tile(value, label) { return h('div', { class: 'tile' }, h('b', { text: value }), h('span', { text: label })); }
+    host.appendChild(h('div', { class: 'tiles' },
+      tile(trim(m ? m.liters : 0) + ' L', 'Milk'),
+      tile(inr(m ? m.cost : 0), 'Amount'),
+      tile(String(m ? m.noMilkDays : 0), 'No-milk days')));
+  }
+
+  function renderCalendar(host) {
+    var d = state.data, t = d.today, ym = state.month;
+    monthNav(host, ym);
+    tiles(host, ym);
+    var grid = h('div', { class: 'cal' });
+    ['S', 'M', 'T', 'W', 'T', 'F', 'S'].forEach(function (w) { grid.appendChild(h('div', { class: 'cal-h', 'aria-hidden': 'true', text: w })); });
+    var lead = dow(ym + '-01'), n = C.daysInMonth(ym);
+    for (var i = 0; i < lead; i++) grid.appendChild(h('div', { 'aria-hidden': 'true' }));
+    for (var day = 1; day <= n; day++) {
+      (function (day) {
+        var date = ym + '-' + pad2(day), e = state.byDate[date], future = date > t;
+        var level = !e ? '' : e.liters <= 0.75 ? ' l1' : e.liters <= 1.25 ? ' l2' : ' l3';
+        var cls = 'cal-cell' + (future ? ' future' : e ? (e.liters === 0 ? ' none' : ' milk' + level) : ' empty') +
+          (date === t ? ' today' : '') + (e && e.source === 'manual' ? ' manual' : '');
+        var inner = [h('b', { text: String(day) }), h('span', { text: e && !future ? (e.liters === 0 ? 'none' : trim(e.liters)) : '' })];
+        if (future) { grid.appendChild(h.apply(null, ['div', { class: cls, 'aria-hidden': 'true' }].concat(inner))); return; }
+        grid.appendChild(h.apply(null, ['button', {
+          type: 'button', class: cls,
+          'aria-label': dateLabel(date) + ': ' + (e ? fmtL(e.liters) + (e.source === 'manual' ? ', logged by you' : ', filled automatically') : 'not logged') + '. Edit',
+          onclick: function () { openEntry(date); }
+        }].concat(inner)));
+      })(day);
+    }
+    host.appendChild(grid);
+    host.appendChild(h('div', { class: 'legend' },
+      h('span', null, h('i', { style: 'background:var(--green-mid)' }), 'Milk'),
+      h('span', null, h('i', { style: 'background:var(--terra-soft)' }), 'No milk'),
+      h('span', null, h('i', { style: 'border:1.5px dashed #d6ccb4' }), 'Not logged'),
+      h('span', null, h('i', { class: 'dot' }), 'Logged by you')));
+    host.appendChild(h('p', { class: 'hint-line', text: 'Tap a day to change it. Days you skip fill with your usual ' + trim(d.settings.defaultLiters) + ' L at midnight.' }));
+  }
+
+  function renderDays(host) {
+    var d = state.data, t = d.today, ym = state.month;
+    monthNav(host, ym);
+    tiles(host, ym);
     var ul = h('ul', { class: 'rows' });
     C.daysOfMonth(ym, t).forEach(function (date) {
       var e = state.byDate[date], price = C.priceFor(d.prices, date), isToday = date === t;
-      var chipCls = 'chip' + (e ? (e.liters === 0 ? ' none' : ' milk') : ' empty') + (isToday ? ' today' : '');
-      var chip = h('div', { class: chipCls }, h('b', { text: String(+date.slice(8)) }), h('span', { text: DAYS[dow(date)].slice(0, 3) }));
+      var chipCls = 'chip' + (e ? (e.liters === 0 ? ' none' : '') : ' empty') + (isToday ? ' today' : '');
+      var chip = h('div', { class: chipCls, text: String(+date.slice(8)) });
       var main = h('div', null,
         h('div', { class: 'name', text: e ? fmtL(e.liters) : (isToday ? 'Not logged yet' : 'Not logged') }),
-        h('div', { class: 'sub', text: e ? (e.source === 'manual' ? 'Logged by you' : 'Filled automatically') : (isToday ? 'Fills at midnight' : 'Tap to add') }));
+        h('div', { class: 'sub', text: DAYS[dow(date)] + ' · ' + (e ? (e.source === 'manual' ? 'logged by you' : 'filled automatically') : (isToday ? 'fills at midnight' : 'tap to add')) }));
       var right = h('div', { class: 'until' + (e ? '' : ' muted'), text: e ? inr(e.liters * price) : '' });
       ul.appendChild(h('li', null, h('button', { type: 'button', class: 'row', 'aria-label': dateLabel(date) + ': ' + (e ? fmtL(e.liters) : 'not logged') + '. Edit',
         onclick: function () { openEntry(date); } }, chip, main, right)));
@@ -313,11 +385,11 @@
 
   function renderMonths(host) {
     var list = state.summary.months.slice().reverse();
-    if (!list.length) { host.appendChild(h('p', { class: 'empty', text: 'No months yet.' })); return; }
+    if (!list.length) { host.appendChild(h('p', { class: 'empty-note', text: 'No months yet.' })); return; }
     var ul = h('ul', { class: 'rows' });
     list.forEach(function (m) {
       var status = m.balance > 0 ? inr(m.balance) + ' owed' : m.balance < 0 ? inr(-m.balance) + ' ahead' : 'Settled';
-      ul.appendChild(h('li', null, h('button', { type: 'button', class: 'row month-row', onclick: function () { state.month = m.month; state.tab = 'days'; syncTabs(); renderView(); } },
+      ul.appendChild(h('li', null, h('button', { type: 'button', class: 'row month-row', onclick: function () { state.month = m.month; state.tab = 'calendar'; syncTabs(); renderView(); } },
         h('div', null,
           h('div', { class: 'name', text: monthName(m.month) }),
           h('div', { class: 'sub', text: trim(m.liters) + ' L · ' + inr(m.cost) + (m.paid ? ' · paid ' + inr(m.paid) : '') })),
@@ -341,7 +413,6 @@
       var tag = p === current ? h('span', { class: 'tag now', text: 'now' }) : p.from > t ? h('span', { class: 'tag soon', text: 'upcoming' }) : null;
       ul.appendChild(h('li', null, h('div', { class: 'row two' },
         h('div', null, h('div', { class: 'name' }, inr(p.price), tag), h('div', { class: 'sub', text: 'from ' + fullDate(p.from) })),
-        h('span'),
         prices.length > 1 ? h('button', { type: 'button', class: 'btn small danger', text: 'Remove', 'aria-label': 'Remove the price from ' + fullDate(p.from), onclick: function () { removePrice(p); } }) : h('span'))));
     });
     sec.appendChild(ul);
@@ -352,7 +423,7 @@
     pay.appendChild(h('p', { class: 'lead', text: 'Pay a little more or less any month. The difference is carried into the next bill.' }));
     pay.appendChild(h('button', { type: 'button', class: 'btn small primary', text: 'Record payment', onclick: function () { openPayment(null); } }));
     if (d.payments.length) {
-      var pl = h('ul', { class: 'rows' });
+      var pl = h('ul', { class: 'rows pay-list' });
       d.payments.slice().reverse().forEach(function (p) {
         pl.appendChild(h('li', null, h('button', { type: 'button', class: 'row month-row', onclick: function () { openPayment(p); } },
           h('div', null,
@@ -362,13 +433,13 @@
       });
       pay.appendChild(pl);
     } else {
-      pay.appendChild(h('p', { class: 'empty', text: 'No payments recorded yet.' }));
+      pay.appendChild(h('p', { class: 'empty-note', text: 'No payments recorded yet.' }));
     }
     host.appendChild(pay);
   }
 
   function syncTabs() {
-    document.querySelectorAll('.tabs button').forEach(function (b) {
+    document.querySelectorAll('.tabbar button').forEach(function (b) {
       b.setAttribute('aria-pressed', String(b.getAttribute('data-tab') === state.tab));
     });
   }
@@ -404,8 +475,7 @@
     ev.preventDefault();
     showError('s-error', '');
     try {
-      var json = await write('setup', { price: $('s-price').value, defaultLiters: $('s-default').value, startDate: $('s-start').value });
-      if (!json) return;
+      var json = await write('setup', { price: $('s-price').value, defaultLiters: $('s-default').value, startDate: $('s-start').value }, $('s-save'));
       $('setup').close();
       state.month = '';
       applyState(json);
@@ -428,7 +498,6 @@
     $('e-liters').value = entryCtx.last;
     setNone(!!(e && e.liters === 0));
     openDialog($('entry'));
-    if (!entryCtx.none) $('e-liters').focus();
   }
 
   function setNone(on) {
@@ -460,21 +529,35 @@
     entryChanged();
   }
 
-  // Saves a day. Older entries need a second confirmation first.
-  async function saveDay(date, liters) {
+  // An older entry needs a second confirmation: from an earlier month, or more than 7 days ago.
+  async function confirmOlder(date, liters) {
     var d = state.data, existing = state.byDate[date];
-    if (C.needsConfirm(date, d.today)) {
-      var why = C.monthOf(date) < C.monthOf(d.today) ? 'from a previous month' : C.diffDays(date, d.today) + ' days ago';
-      var before = existing ? fmtL(existing.liters) : 'not logged';
-      var ok = await confirmBox('Change an older entry?',
-        dateLabel(date) + ' is ' + why + '. It changes from ' + before + ' to ' + fmtL(liters) + ', and that changes the bill for that month.', 'Yes, change it');
-      if (!ok) return false;
-    }
-    var json = await write('saveEntry', { date: date, liters: liters });
-    if (!json) return false;
-    upsertEntry(json.entry);
+    if (!C.needsConfirm(date, d.today)) return true;
+    var why = C.monthOf(date) < C.monthOf(d.today) ? 'from a previous month' : C.diffDays(date, d.today) + ' days ago';
+    var before = existing ? fmtL(existing.liters) : 'not logged';
+    return confirmBox('Change an older entry?',
+      dateLabel(date) + ' is ' + why + '. It changes from ' + before + ' to ' + fmtL(liters) + ', and that changes the bill for that month.', 'Yes, change it');
+  }
+
+  // The screen updates at once and the sheet catches up in the background. If the save fails,
+  // the day goes back to what it was and a message says so.
+  function commitEntry(date, liters) {
+    var prev = state.byDate[date] ? Object.assign({}, state.byDate[date]) : null;
+    var token = (state.tokens[date] || 0) + 1;
+    state.tokens[date] = token;
+    upsertEntry({ date: date, liters: liters, source: 'manual' });
     render();
-    return true;
+    enqueue(function () { return withAuth(function () { return call('saveEntry', { date: date, liters: liters }); }); })
+      .then(function (json) {
+        if (state.tokens[date] === token) { upsertEntry(json.entry); render(); }
+      })
+      .catch(function (e) {
+        if (state.tokens[date] === token) {
+          if (prev) upsertEntry(prev); else removeEntry(date);
+          render();
+        }
+        say('Could not save ' + dateLabel(date) + ': ' + (e.message || 'try again') + ' It was put back.', true);
+      });
   }
 
   async function submitEntry(ev) {
@@ -482,12 +565,15 @@
     var l = entryLiters();
     if (!isFinite(l) || l < 0 || l > 50) { showError('e-error', 'Enter liters between 0 and 50.'); return; }
     showError('e-error', '');
-    try { if (await saveDay(entryCtx.date, l)) $('entry').close(); }
-    catch (e) { showError('e-error', e.message); }
+    var date = entryCtx.date;
+    if (!(await confirmOlder(date, l))) return;
+    $('entry').close();
+    commitEntry(date, l);
   }
 
-  async function quick(liters) {
-    try { await saveDay(state.data.today, liters); } catch (e) { /* the status line shows it */ }
+  function quick(liters) {
+    if (!state.data) { refresh(); return; }
+    commitEntry(state.data.today, liters);
   }
 
   /* ---------- prices ---------- */
@@ -504,7 +590,6 @@
     showError('pr-error', '');
     priceEffect();
     openDialog($('price'));
-    $('pr-price').focus();
   }
 
   function priceFrom() {
@@ -533,8 +618,7 @@
       if (!ok) return;
     }
     try {
-      var json = await write('addPrice', { from: from, price: price });
-      if (!json) return;
+      var json = await write('addPrice', { from: from, price: price }, $('price-form').querySelector('button[type=submit]'));
       state.data.prices = json.prices;
       $('price').close();
       render();
@@ -546,7 +630,8 @@
     if (!ok) return;
     try {
       var json = await write('deletePrice', { from: p.from });
-      if (json) { state.data.prices = json.prices; render(); }
+      state.data.prices = json.prices;
+      render();
     } catch (e) { /* the status line shows it */ }
   }
 
@@ -581,7 +666,6 @@
     else { var due = balanceBefore(pick, null); $('pm-amount').value = due > 0 ? due : ''; }
     paymentHint();
     openDialog($('payment'));
-    $('pm-amount').focus();
   }
 
   function paymentHint() {
@@ -596,8 +680,8 @@
     if (!isFinite(amount) || amount <= 0) { showError('pm-error', 'Enter the amount you paid.'); return; }
     showError('pm-error', '');
     try {
-      var json = await write('savePayment', { id: payCtx.id, forMonth: $('pm-month').value, amount: amount, paidOn: $('pm-date').value, note: $('pm-note').value });
-      if (!json) return;
+      var json = await write('savePayment', { id: payCtx.id, forMonth: $('pm-month').value, amount: amount, paidOn: $('pm-date').value, note: $('pm-note').value },
+        $('payment-form').querySelector('button[type=submit]'));
       state.data.payments = json.payments;
       $('payment').close();
       render();
@@ -608,8 +692,7 @@
     var ok = await confirmBox('Delete this payment?', 'The ' + inr(payCtx.editing.amount) + ' payment for ' + monthName(payCtx.editing.forMonth) + ' will be removed and that amount will count as unpaid again.', 'Delete', true);
     if (!ok) return;
     try {
-      var json = await write('deletePayment', { id: payCtx.id });
-      if (!json) return;
+      var json = await write('deletePayment', { id: payCtx.id }, $('pm-delete'));
       state.data.payments = json.payments;
       $('payment').close();
       render();
@@ -630,8 +713,7 @@
     var v = parseFloat($('st-default').value);
     if (!isFinite(v) || v <= 0 || v > 50) { showError('st-error', 'Enter a daily amount between 0.25 and 50 liters.'); return; }
     try {
-      var json = await write('saveSettings', { defaultLiters: v });
-      if (!json) return;
+      var json = await write('saveSettings', { defaultLiters: v }, $('settings-form').querySelector('button[type=submit]'));
       state.data.settings.defaultLiters = json.defaultLiters;
       $('settings').close();
       render();
@@ -681,9 +763,9 @@
     var b = $('notify');
     b.hidden = false;
     b.disabled = !!busy || st === 'blocked';
-    b.className = 'btn notify ' + st;
-    b.textContent = busy ? 'Working…' : st === 'on' ? 'Reminders on' : st === 'blocked' ? 'Notifications blocked' : 'Get 10 pm reminders';
-    b.title = st === 'on' ? 'You get a notification at 10 pm. Click to turn it off for this browser.' :
+    b.className = 'btn small notify ' + st;
+    b.textContent = busy ? 'Working…' : st === 'on' ? 'Reminders on' : st === 'blocked' ? 'Blocked' : 'Get reminders';
+    b.title = st === 'on' ? 'You get a notification at 10 pm. Tap to turn it off for this browser.' :
       st === 'blocked' ? 'Allow notifications for this site in your browser settings, then reload.' :
       'Get a notification at 10 pm to log today\'s milk, even with this page closed.';
     if (st === 'blocked') b.removeAttribute('aria-pressed'); else b.setAttribute('aria-pressed', String(st === 'on'));
@@ -763,14 +845,21 @@
     $('banner').hidden = !DEMO;
     state.key = store('get', KEY_STORE) || '';
 
-    document.querySelectorAll('.tabs button').forEach(function (b) {
-      b.addEventListener('click', function () { state.tab = b.getAttribute('data-tab'); syncTabs(); renderView(); });
+    document.querySelectorAll('.tabbar button').forEach(function (b) {
+      b.addEventListener('click', function () {
+        state.tab = b.getAttribute('data-tab');
+        syncTabs();
+        renderView();
+        // From the first screen, bring the details into view.
+        var page = $('page');
+        if (page.getBoundingClientRect().top > 60) page.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
     });
     document.querySelectorAll('dialog [data-close]').forEach(function (b) {
       b.addEventListener('click', function () { b.closest('dialog').close(); });
     });
 
-    $('q-default').addEventListener('click', function () { quick(state.data.settings.defaultLiters); });
+    $('q-default').addEventListener('click', function () { if (!state.data) refresh(); else quick(state.data.settings.defaultLiters); });
     $('q-none').addEventListener('click', function () { quick(0); });
     $('q-other').addEventListener('click', function () { openEntry(state.data.today); });
 
@@ -803,7 +892,7 @@
 
     // Opening the page on a new day, or after a while, loads the latest from the sheet.
     document.addEventListener('visibilitychange', function () {
-      if (document.visibilityState !== 'visible' || !state.data || state.busy) return;
+      if (document.visibilityState !== 'visible' || !state.data || state.pending) return;
       var stale = Date.now() - state.loadedAt > 5 * 60 * 1000;
       var newDay = DEMO ? false : clientToday() !== state.data.today;
       if (stale || newDay) refresh(true);
