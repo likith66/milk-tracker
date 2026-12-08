@@ -29,6 +29,7 @@ var MAX_SUBS = 20;
 var MAX_LITERS = 50;
 var MAX_FILL_DAYS = 400;
 var MIN_DATE = '2020-01-01';
+var REMINDER_EARLIEST_HOUR = 21;     // automatic runs never send before this hour (script time zone); manual runs can
 var SKIP_REMINDER_IF_LOGGED = true;  // no 10 pm reminder if you already logged today yourself
 var PAYMENT_REMINDER_DAYS = [5, 6];  // on these days of the month, the reminder also asks for last month's payment
 
@@ -512,6 +513,9 @@ function pushData_(test, force) {
   if (test) {
     return { ok: true, due: true, date: today, title: '🥛 Test notification', body: 'Milk reminders are working on this device.', subscriptions: subs };
   }
+  if (!force && Number(Utilities.formatDate(new Date(), tz_(), 'H')) < REMINDER_EARLIEST_HOUR) {
+    return { ok: true, due: false, reason: 'early', date: today, subscriptions: [] }; // e.g. a run GitHub started hours late
+  }
   var settings = readSettings_();
   if (!isConfigured_(settings, readPrices_())) return { ok: true, due: false, reason: 'setup', date: today, subscriptions: [] };
   var entries = readEntries_();
@@ -532,13 +536,35 @@ function pushDone_(data) {
   return { ok: true };
 }
 
+// Optional backup: with the GH_TOKEN and GH_REPO script properties set, a daily trigger around
+// 10 pm starts the reminder workflow directly, in case GitHub's own schedule runs late.
+// Nothing is sent twice: the job skips tonight if it was already sent or you already logged.
+function dispatchPushJob_() {
+  var props = PropertiesService.getScriptProperties();
+  var token = props.getProperty('GH_TOKEN'), repo = props.getProperty('GH_REPO');
+  if (!token || !repo) return null;
+  var job = pushData_(false, false);
+  if (!job.due || !job.subscriptions.length) return null;
+  var res = UrlFetchApp.fetch('https://api.github.com/repos/' + repo + '/actions/workflows/notify.yml/dispatches', {
+    method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json' },
+    payload: JSON.stringify({ ref: 'main', inputs: { auto: 'true' } })
+  });
+  return res.getResponseCode() === 204 ? null : 'Starting the reminder job failed (HTTP ' + res.getResponseCode() + ').';
+}
+
+function sendReminder() {
+  var problem = dispatchPushJob_();
+  if (problem) console.error(problem);
+}
+
 /* ------------------------------ menu and triggers ------------------------------ */
 
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('Milk')
     .addItem('Set up tabs', 'menuSetup_')
     .addItem('Fill missing days now', 'menuFill_')
-    .addItem('Install midnight auto-fill trigger', 'installTriggers')
+    .addItem('Install daily triggers', 'installTriggers')
     .addToUi();
 }
 
@@ -549,11 +575,14 @@ function menuFill_() {
   SpreadsheetApp.getUi().alert(n ? 'Filled ' + n + ' missing day(s) with the default.' : 'Nothing to fill.');
 }
 
-// A backup for the GitHub Actions auto-fill job. It runs once a day between midnight and 1 am.
+// Two daily triggers, both backups for the GitHub Actions jobs: auto-fill (between midnight and 1 am)
+// and the reminder start (between 10 and 11 pm; it does nothing unless GH_TOKEN and GH_REPO are set).
 function installTriggers() {
   ScriptApp.getProjectTriggers().forEach(function (t) {
-    if (t.getHandlerFunction() === 'autoFill') ScriptApp.deleteTrigger(t);
+    var fn = t.getHandlerFunction();
+    if (fn === 'autoFill' || fn === 'sendReminder') ScriptApp.deleteTrigger(t);
   });
   ScriptApp.newTrigger('autoFill').timeBased().everyDays(1).atHour(0).create();
-  try { SpreadsheetApp.getUi().alert('Daily auto-fill trigger installed (between 00:00 and 01:00, ' + tz_() + ').'); } catch (e) { /* run from the editor */ }
+  ScriptApp.newTrigger('sendReminder').timeBased().everyDays(1).atHour(22).create();
+  try { SpreadsheetApp.getUi().alert('Daily triggers installed: auto-fill at about 00:00 and reminder backup at about 22:00 (' + tz_() + ').'); } catch (e) { /* run from the editor */ }
 }

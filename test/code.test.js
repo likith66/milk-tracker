@@ -35,7 +35,7 @@ function makeEnv(nowIso) {
   };
   const ist = (d) => new Date(d.getTime() + IST_MS);
   const p2 = (n) => String(n).padStart(2, '0');
-  const props = {}, cache = {};
+  const props = {}, cache = {}, fetchCalls = [];
   class FakeDate extends Date { constructor(...a) { if (a.length) super(...a); else super(now); } static now() { return now; } }
   const sandbox = {
     Date: FakeDate, console, JSON, Math, Number, String, Object, Array, isFinite, parseFloat, RegExp, Error,
@@ -46,11 +46,13 @@ function makeEnv(nowIso) {
         const t = ist(d);
         const base = t.getUTCFullYear() + '-' + p2(t.getUTCMonth() + 1);
         if (fmt === 'yyyy-MM') return base;
+        if (fmt === 'H') return String(t.getUTCHours());
         const day = base + '-' + p2(t.getUTCDate());
         return fmt === 'yyyy-MM-dd' ? day : day + ' ' + p2(t.getUTCHours()) + ':' + p2(t.getUTCMinutes());
       },
       getUuid: () => 'abcdef12-0000-0000-0000-000000000000'
     },
+    UrlFetchApp: { fetch(url, opts) { fetchCalls.push({ url, opts }); return { getResponseCode: () => 204, getContentText: () => '' }; } },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] ?? null, setProperty: (k, v) => { props[k] = v; } }) },
     CacheService: { getScriptCache: () => ({ get: (k) => cache[k] ?? null, put: (k, v) => { cache[k] = v; } }) },
@@ -61,7 +63,7 @@ function makeEnv(nowIso) {
   props.APP_KEY = 'correct horse battery staple';
   const api = (action, data, key = props.APP_KEY) =>
     JSON.parse(sandbox.doPost({ postData: { contents: JSON.stringify({ key, action, data: data || {} }) } }).text);
-  return { sandbox, api, sheets, props, setNow: (iso) => { now = Date.parse(iso); } };
+  return { sandbox, api, sheets, props, fetchCalls, setNow: (iso) => { now = Date.parse(iso); } };
 }
 
 const DEC6_10PM = '2026-12-06T22:00:00+05:30';
@@ -230,4 +232,34 @@ test('helpers: liters, amounts, subscriptions and key comparison', () => {
   assert.equal(f("validSubscription_({ endpoint: 'http://x', keys: { p256dh: 'a', auth: 'b' } })"), null);
   assert.equal(f("prevMonth_('2027-01')"), '2026-12');
   assert.equal(f("round2_(1.005)"), 1.01);
+});
+
+test('a run that starts in the morning does not send the 10 pm reminder (but a manual run can)', () => {
+  const { api, setNow } = makeEnv('2026-12-08T10:35:00+05:30');
+  api('setup', { price: 62, defaultLiters: 1, startDate: '2026-12-08' });
+  assert.equal(api('pushData', {}).reason, 'early');
+  assert.equal(api('pushData', { force: true }).due, true);
+  assert.equal(api('pushData', { test: true }).due, true);
+  setNow('2026-12-08T21:50:00+05:30');
+  assert.equal(api('pushData', {}).due, true);
+});
+
+test('Apps Script backup starts the workflow once, only when a reminder is due', () => {
+  const { api, sandbox, props, fetchCalls, setNow } = makeEnv('2026-12-08T22:00:00+05:30');
+  const run = () => vm.runInContext('sendReminder()', sandbox);
+  api('setup', { price: 62, defaultLiters: 1, startDate: '2026-12-08' });
+  run();
+  assert.equal(fetchCalls.length, 0);                         // no token set: does nothing
+  props.GH_TOKEN = 'token'; props.GH_REPO = 'likith66/milk-tracker';
+  run();
+  assert.equal(fetchCalls.length, 0);                         // nobody is subscribed yet
+  api('subscribe', { subscription: { endpoint: 'https://push.example/abc', keys: { p256dh: 'A'.repeat(87), auth: 'B'.repeat(22) } }, device: 'test' });
+  setNow('2026-12-08T10:00:00+05:30'); run();
+  assert.equal(fetchCalls.length, 0);                         // too early in the day
+  setNow('2026-12-08T22:05:00+05:30'); run();
+  assert.equal(fetchCalls.length, 1);
+  assert.match(fetchCalls[0].url, /repos\/likith66\/milk-tracker\/actions\/workflows\/notify\.yml\/dispatches$/);
+  assert.deepEqual(JSON.parse(fetchCalls[0].opts.payload), { ref: 'main', inputs: { auto: 'true' } });
+  api('pushDone', { date: '2026-12-08', sent: 1, gone: [] }); run();
+  assert.equal(fetchCalls.length, 1);                         // already sent tonight
 });

@@ -179,13 +179,14 @@ dialog:focus { outline: none; }
 .cal-cell.none span { font: 600 .62rem var(--body); letter-spacing: .04em; }
 .cal-cell.empty { background: transparent; border: 1.5px dashed #bccadf; }
 .cal-cell.future { background: transparent; opacity: .4; cursor: default; }
-.cal-cell.today { box-shadow: 0 0 0 3px var(--flame); }
-.cal-cell.manual::after { content: ""; position: absolute; top: 15%; right: 15%; width: 6px; height: 6px; border-radius: 50%; background: var(--brand-d); }
-.cal-cell.none.manual::after { background: #8f2a52; }
+.cal-cell.manual { box-shadow: inset 0 0 0 2px var(--ink); }
+.cal-cell.none.manual { box-shadow: inset 0 0 0 2px #8f2a52; }
 button.cal-cell:hover { filter: brightness(.96); }
+.cal-cell.today, .cal-cell.today.manual, .cal-cell.none.today { background: var(--ink); color: #fff; box-shadow: none; }
+.cal-cell.today b, .cal-cell.today span { color: #fff; }
+.cal-cell.empty.today { background: var(--ink); border: 0; color: #fff; }
 .legend { display: flex; flex-wrap: wrap; gap: .4rem 1rem; margin: 1rem 0 0; font-size: .8rem; color: var(--ink-2); }
-.legend i { display: inline-block; width: .8rem; height: .8rem; border-radius: 4px; margin-right: .35rem; vertical-align: -1px; }
-.legend .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--brand-d); vertical-align: middle; margin-right: .4rem; }
+.legend i { display: inline-block; width: .85rem; height: .85rem; border-radius: 50%; margin-right: .35rem; vertical-align: -2px; }
 .hint-line { margin: .8rem 0 0; font-size: .85rem; color: var(--ink-2); }
 
 /* ---------- lists ---------- */
@@ -203,7 +204,7 @@ button.row:hover { background: #e9f0fa; }
 }
 .chip.none { background: var(--pink-soft); color: #8f2a52; }
 .chip.empty { background: var(--mist); color: var(--ink-2); }
-.chip.today { box-shadow: 0 0 0 3px var(--flame); }
+.chip.today, .chip.none.today { background: var(--ink); color: #fff; }
 .name { font: 600 1.05rem var(--display); }
 .sub { color: var(--ink-2); font-size: .86rem; }
 .until { font-weight: 600; font-size: .95rem; white-space: nowrap; font-variant-numeric: tabular-nums; text-align: right; }

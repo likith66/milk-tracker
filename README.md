@@ -53,6 +53,8 @@ You can fix anything by hand in the sheet. Dates are plain text like `2026-12-06
 
 Without `apiUrl`, the page runs in demo mode and keeps data in your browser only, so you can try it first. Open `web/index.html` directly.
 
+**Demo with sample data, on the live site.** On the passphrase screen, tap **Try the demo**, or add `?demo` to the address (for example `https://likith66.github.io/milk-tracker/?demo`). You get a month and a bit of sample entries, an upcoming price change and a payment, all kept in that browser tab. Nothing is sent to your sheet. **Exit demo** (top of the page) takes you back to the passphrase screen.
+
 ### 3. Reminders and auto-fill (GitHub Actions)
 
 Add two secrets under **Settings > Secrets and variables > Actions**:
@@ -67,7 +69,18 @@ Then:
 3. Check it: **Actions > Milk reminder > Run workflow**, tick **Send a test notification**.
 4. Check auto-fill: **Actions > Midnight auto-fill > Run workflow**.
 
-Schedules (IST): the reminder job starts at 21:50 and waits until 22:00, with a 22:30 backup that sends nothing if the first worked or you already logged. Auto-fill runs at 00:05 and 01:05; running twice is harmless.
+Schedules (IST): the reminder job starts at 21:50 and waits until 22:00, with a 22:20 backup that sends nothing if the first worked or you already logged. Auto-fill runs at 00:05 and 01:05; running twice is harmless.
+
+**GitHub's schedule can run hours late.** It has started jobs 12 hours late on a quiet repository. The reminder job therefore only sends when it starts between 21:40 and midnight IST, and the sheet script refuses to send an automatic reminder before 21:00. A late run does nothing, and a missed evening is better than a 10 am "log today's milk". The auto-fill job is fine being late, because the page also fills missed days when it opens.
+
+**Optional backup that starts the job right at 10 pm.** Apps Script's own timer is more punctual than GitHub's. Add two script properties (**Project Settings > Script properties**):
+
+| Property | Value |
+|---|---|
+| `GH_REPO` | `likith66/milk-tracker` |
+| `GH_TOKEN` | A fine-grained token for this repository only, with **Actions: Read and write** (create it at GitHub **Settings > Developer settings > Personal access tokens > Fine-grained tokens**) |
+
+Then, in the sheet, choose **Milk > Install daily triggers**. A trigger at about 22:00 asks GitHub to run the reminder job. It does nothing if tonight's reminder already went out or you already logged. After updating `Code.gs` and `appsscript.json` (the manifest gained a permission), redeploy and approve the new permission once.
 
 Where the reminder works with the browser closed: **Android** yes; **Windows and Mac** while Chrome is running in the background; **iPhone** only after adding the page to the Home Screen and turning reminders on from there.
 

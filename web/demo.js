@@ -2,11 +2,36 @@
    but keeps everything in this browser's localStorage, so the page can be tried before the sheet exists. */
 (function () {
   'use strict';
-  var C = window.MilkCalc, KEY = 'milk-tracker:demo';
+  var C = window.MilkCalc;
+
+  // Sample mode (?demo on a live site) keeps its data apart from the plain no-config demo.
+  function sample() { return !!window.MILK_DEMO_SAMPLE; }
+  function key() { return sample() ? 'milk-tracker:demo-sample' : 'milk-tracker:demo'; }
 
   function fresh() { return { settings: { defaultLiters: 1, startDate: '' }, entries: {}, prices: [], payments: [] }; }
-  function load() { try { return JSON.parse(localStorage.getItem(KEY)) || fresh(); } catch (e) { return fresh(); } }
-  function save(db) { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { /* storage blocked */ } }
+
+  // A month and a bit of believable data: mostly the usual liter, a few exceptions, an upcoming
+  // price change and a short payment for last month.
+  function seed() {
+    var t = today(), cur = C.monthOf(t), prev = C.addMonths(cur, -1), start = C.monthStart(prev);
+    var db = fresh();
+    db.settings = { defaultLiters: 1, startDate: start };
+    db.prices = [{ from: start, price: 60 }, { from: C.monthStart(C.addMonths(cur, 1)), price: 65 }];
+    fill(db);
+    [[C.addDays(t, -2), 2], [C.addDays(t, -3), 0], [C.addDays(t, -6), 0.5], [C.addDays(t, -9), 1.5], [prev + '-10', 0], [prev + '-20', 2]]
+      .forEach(function (x) { if (x[0] >= start && x[0] < t) db.entries[x[0]] = { date: x[0], liters: x[1], source: 'manual' }; });
+    db.payments = [{ id: 'sample1', paidOn: C.monthStart(cur), forMonth: prev, amount: 1700, note: 'cash' }];
+    return db;
+  }
+
+  function load() {
+    var raw = null;
+    try { raw = localStorage.getItem(key()); } catch (e) { /* storage blocked */ }
+    if (raw) { try { return JSON.parse(raw) || fresh(); } catch (e) { /* fall through */ } }
+    if (sample()) { var db = seed(); save(db); return db; }
+    return fresh();
+  }
+  function save(db) { try { localStorage.setItem(key(), JSON.stringify(db)); } catch (e) { /* storage blocked */ } }
 
   function today() {
     var m = /^(\d{4}-\d{2}-\d{2})$/.exec(new URLSearchParams(location.search).get('today') || '');

@@ -3,14 +3,18 @@ name: Milk reminder
 on:
   schedule:
     # GitHub often starts scheduled runs a few minutes late, so start at 21:50 IST and let
-    # the script wait until 22:00. The 22:30 run is a backup; it sends nothing if 22:00 worked,
-    # or if you already logged today yourself.
+    # the script wait until 22:00. The 22:20 run is a backup; it sends nothing if 22:00 worked,
+    # or if you already logged today yourself. A run that GitHub starts hours late sends nothing.
     - cron: '20 16 * * *'   # 21:50 IST
-    - cron: '0 17 * * *'    # 22:30 IST
+    - cron: '50 16 * * *'   # 22:20 IST
   workflow_dispatch:
     inputs:
       test:
         description: Send a test notification to every subscribed browser now
+        type: boolean
+        default: false
+      auto:
+        description: Set by the Apps Script 10 pm trigger. Leave unticked; manual runs always send.
         type: boolean
         default: false
 
@@ -36,5 +40,5 @@ jobs:
           APP_KEY: ${{ secrets.APP_KEY }}
           VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
           TEST: ${{ inputs.test }}
-          FORCE: ${{ github.event_name == 'workflow_dispatch' }}
-          EARLIEST_IST: ${{ github.event_name == 'schedule' && '22:00' || '' }}
+          FORCE: ${{ github.event_name == 'workflow_dispatch' && !inputs.auto }}
+          EARLIEST_IST: ${{ (github.event_name == 'schedule' || inputs.auto) && '22:00' || '' }}

@@ -2,7 +2,7 @@
 //
 // Env: APP_KEY, VAPID_PRIVATE_KEY (secrets), TEST ("true" for a test notification),
 //      FORCE ("true" for a manual run: send even if already sent or already logged today),
-//      EARLIEST_IST ("22:00": scheduled runs wait until then).
+//      EARLIEST_IST ("22:00": scheduled runs wait until then, and skip if they start outside the evening window).
 import webpush from 'web-push';
 import { API_URL, VAPID_PUBLIC, PAGE_URL, APP_KEY, VAPID_PRIVATE_KEY, fail, istNow, api } from './lib.mjs';
 
@@ -12,16 +12,25 @@ const FORCE = process.env.FORCE === 'true';
 if (!API_URL || !VAPID_PUBLIC) fail('apiUrl or vapidPublicKey is missing from web/config.js.');
 if (!APP_KEY || !VAPID_PRIVATE_KEY) fail('Add the APP_KEY and VAPID_PRIVATE_KEY repository secrets.');
 
+// GitHub can start a scheduled run hours late. A run that starts more than 20 minutes before the
+// time, or after midnight, is not tonight's reminder, so it must not send one. Returns false to skip.
 async function waitUntilEarliest() {
   const m = /^(\d\d):(\d\d)$/.exec(process.env.EARLIEST_IST || '');
-  if (!m || TEST) return;
+  if (!m || TEST || FORCE) return true;
   const now = istNow();
-  const target = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), +m[1], +m[2]);
-  const wait = target - now.getTime();
-  if (wait > 0 && wait < 20 * 60 * 1000) {
-    console.log(`Waiting ${Math.round(wait / 1000)}s until ${m[0]} IST.`);
-    await new Promise((r) => setTimeout(r, wait));
+  const nowMin = now.getUTCHours() * 60 + now.getUTCMinutes();
+  const targetMin = +m[1] * 60 + +m[2];
+  if (nowMin < targetMin - 20) {
+    const hh = String(now.getUTCHours()).padStart(2, '0'), mm = String(now.getUTCMinutes()).padStart(2, '0');
+    console.log(`This run started at ${hh}:${mm} IST, outside the window for the ${m[0]} reminder, so nothing was sent.`);
+    return false;
   }
+  const wait = (targetMin - nowMin) * 60 - now.getUTCSeconds();
+  if (wait > 0) {
+    console.log(`Waiting ${wait}s until ${m[0]} IST.`);
+    await new Promise((r) => setTimeout(r, wait * 1000));
+  }
+  return true;
 }
 
 // The reminder expires at midnight IST, so a phone that was off all evening never shows a stale one.
@@ -32,7 +41,7 @@ function secondsUntilMidnightIst() {
 }
 
 async function main() {
-  await waitUntilEarliest();
+  if (!(await waitUntilEarliest())) return;
   const job = await api('pushData', { test: TEST, force: FORCE });
   if (!job.due) {
     const why = {

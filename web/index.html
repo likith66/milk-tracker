@@ -16,7 +16,7 @@
 <body>
   <a class="skip" href="#page">Skip to the details</a>
   <header class="hero" aria-label="Today">
-    <p class="banner" id="banner" hidden>Demo mode: your entries stay in this browser only. Add your Apps Script URL to config.js to use your sheet.</p>
+    <p class="banner" id="banner" hidden><span id="banner-text"></span> <button type="button" class="link" id="exit-demo" hidden>Exit demo</button></p>
     <div class="bar">
       <h1>Milk</h1>
       <div class="actions">
@@ -79,7 +79,12 @@
         <input name="key" type="password" autocomplete="current-password" required>
       </label>
       <p class="error" id="unlock-error" role="alert" hidden></p>
-      <div class="buttons"><span class="spacer"></span><button type="submit" class="btn primary">Unlock</button></div>
+      <div class="buttons">
+        <button type="button" class="btn" id="u-demo">Try the demo</button>
+        <span class="spacer"></span>
+        <button type="submit" class="btn primary">Unlock</button>
+      </div>
+      <p class="forget">The demo uses sample data kept only in this browser. It never touches your sheet.</p>
     </form>
   </dialog>
 

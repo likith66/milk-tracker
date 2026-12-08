@@ -3,7 +3,19 @@
 
   var C = window.MilkCalc;
   var cfg = window.MILK_CONFIG || {};
-  var DEMO = !cfg.apiUrl;
+  // Demo mode: with no apiUrl the page runs on its own, and with ?demo (or the "Try the demo" button on
+  // the passphrase screen) it shows sample data kept in this browser, without the passphrase.
+  var DEMO_FLAG = 'milk-tracker:demo-session';
+  function demoRequested() {
+    var asked = /[?&]demo(=1|=true|&|$)/.test(location.search);
+    try {
+      if (asked) sessionStorage.setItem(DEMO_FLAG, '1');
+      return asked || sessionStorage.getItem(DEMO_FLAG) === '1';
+    } catch (e) { return asked; }
+  }
+  var SAMPLE = !!cfg.apiUrl && demoRequested();
+  var DEMO = !cfg.apiUrl || SAMPLE;
+  window.MILK_DEMO_SAMPLE = SAMPLE;
   var KEY_STORE = 'milk-tracker:key';
   var PUSH_STORE = 'milk-tracker:push-endpoint';
   var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -360,7 +372,8 @@
       h('span', null, h('i', { style: 'background:var(--brand-mid)' }), 'Milk'),
       h('span', null, h('i', { style: 'background:var(--pink-soft)' }), 'No milk'),
       h('span', null, h('i', { style: 'border:1.5px dashed #bccadf' }), 'Not logged'),
-      h('span', null, h('i', { class: 'dot' }), 'Logged by you')));
+      h('span', null, h('i', { style: 'background:var(--brand-soft);box-shadow:inset 0 0 0 2px var(--ink)' }), 'Logged by you'),
+      h('span', null, h('i', { style: 'background:var(--ink)' }), 'Today')));
     host.appendChild(h('p', { class: 'hint-line', text: 'Tap a day to change it. Days you skip fill with your usual ' + trim(d.settings.defaultLiters) + ' L at midnight.' }));
   }
 
@@ -843,6 +856,14 @@
   /* ---------- boot ---------- */
   function init() {
     $('banner').hidden = !DEMO;
+    $('banner-text').textContent = SAMPLE ? 'Demo mode with sample data. Nothing here touches your sheet.'
+      : 'Demo mode: your entries stay in this browser only. Add your Apps Script URL to config.js to use your sheet.';
+    $('exit-demo').hidden = !SAMPLE;
+    $('exit-demo').addEventListener('click', function () {
+      try { sessionStorage.removeItem(DEMO_FLAG); } catch (e) { /* ignore */ }
+      location.href = location.pathname;
+    });
+    $('u-demo').addEventListener('click', function () { location.href = location.pathname + '?demo=1'; });
     state.key = store('get', KEY_STORE) || '';
 
     document.querySelectorAll('.tabbar button').forEach(function (b) {
